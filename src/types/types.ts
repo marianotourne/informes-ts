@@ -116,6 +116,7 @@ export interface Report {
 
     // Conclusiones
     fecha_informe?: string;       // date ISO
+    observaciones?: string;
 
     updated_at: string;
   }

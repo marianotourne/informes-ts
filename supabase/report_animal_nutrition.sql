@@ -34,6 +34,7 @@ create table if not exists public.report_animal_nutrition (
 
   -- Conclusiones
   fecha_informe date,
+  observaciones text,
 
   updated_at timestamptz not null default now()
 );

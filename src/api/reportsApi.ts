@@ -268,6 +268,7 @@ function mapNutricionFormToRow(form: NutricionReportFormData) {
 
     // Conclusions
     fecha_informe: form.conclusiones.fechaInforme,
+    observaciones: form.conclusiones.observaciones,
   };
 }
 

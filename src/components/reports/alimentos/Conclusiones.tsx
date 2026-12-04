@@ -3,10 +3,7 @@ import { FechaInforme } from "../agua/FechaInforme";
 import type { AlimentosReportFormData } from "@/lib/zodSchemas";
 
 export function Conclusiones() {
-  const {
-    register,
-    formState: { errors },
-  } = useFormContext<AlimentosReportFormData>();
+  const { register } = useFormContext<AlimentosReportFormData>();
 
   return (
     <section className="mb-6">
@@ -24,11 +21,6 @@ export function Conclusiones() {
           />
         </div>
         <FechaInforme />
-        {errors.conclusiones?.fechaInforme && (
-          <p className="text-sm text-red-600 dark:text-red-400">
-            {errors.conclusiones.fechaInforme.message}
-          </p>
-        )}
       </div>
     </section>
   );

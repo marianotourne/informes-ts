@@ -162,6 +162,12 @@ export function ResumenNutricion({
             </tbody>
           </table>
         )}
+
+        {nutrition.observaciones && (
+          <p className="px-4 pb-4 pt-1 text-sm italic text-gray-600 dark:text-gray-300 border-t border-gray-100 dark:border-gray-700">
+            {nutrition.observaciones}
+          </p>
+        )}
       </ResumenSeccion>
     </div>
   );

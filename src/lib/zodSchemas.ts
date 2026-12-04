@@ -336,6 +336,7 @@ const nutricionReportBase = z.object({
   }),
   conclusiones: z.object({
     fechaInforme: fechaHastaHoy("La fecha de informe es requerida"),
+    observaciones: z.string(),
   }),
 });
 

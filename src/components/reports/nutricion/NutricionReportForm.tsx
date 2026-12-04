@@ -39,6 +39,7 @@ const emptyValues: NutricionReportFormData = {
   resultados: emptyResultados(),
   conclusiones: {
     fechaInforme: "",
+    observaciones: "",
   },
 };
 
@@ -60,6 +61,7 @@ const mapReportToFormValues = ({
   resultados: completarResultados(nutrition.resultados),
   conclusiones: {
     fechaInforme: nutrition.fecha_informe ?? "",
+    observaciones: nutrition.observaciones ?? "",
   },
 });
 

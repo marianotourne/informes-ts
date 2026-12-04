@@ -289,6 +289,21 @@ export const PDFNutricion = ({
                 por cálculo a partir de FDA
               </Text>
             </View>
+
+            {nutrition.observaciones && (
+              <View>
+                <Text
+                  style={{
+                    marginLeft: "30px",
+                    marginTop: "20px",
+                    fontStyle: "italic",
+                    fontSize: 9,
+                  }}
+                >
+                  {nutrition.observaciones}
+                </Text>
+              </View>
+            )}
           </View>
         </View>
 
