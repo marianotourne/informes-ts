@@ -1,5 +1,57 @@
 // import type { Bacterias } from "@/components/reports/agua/Bacterias";
 import { z } from "zod";
+import { todayString } from "@/hooks/useDate";
+
+// Fecha requerida (YYYY-MM-DD) que no puede ser posterior a hoy.
+// Las fechas YYYY-MM-DD se pueden comparar como strings.
+const fechaHastaHoy = (requerida: string) =>
+  z
+    .string()
+    .min(1, requerida)
+    .refine((v) => v <= todayString(), "La fecha no puede ser posterior a hoy");
+
+type FechasInforme = {
+  remitente: { fechaRecepcion: string; fechaInicio?: string };
+  conclusiones: { fechaInforme: string };
+};
+
+// "" si el valor no es una fecha cargada (el check puede correr con datos inválidos)
+const fecha = (v: unknown) => (typeof v === "string" ? v : "");
+
+// Orden de las fechas: recepción <= inicio <= informe (sin inicio: recepción <= informe).
+// `when` hace que se valide aunque otros campos del form tengan errores; solo
+// compara fechas ya cargadas, las vacías las marca su propio campo.
+const validarOrdenFechas = <S extends z.ZodType<FechasInforme, FechasInforme>>(
+  schema: S,
+): S =>
+  schema
+    .refine(
+      (d: FechasInforme) => {
+        const recepcion = fecha(d?.remitente?.fechaRecepcion);
+        const inicio = fecha(d?.remitente?.fechaInicio);
+        return !recepcion || !inicio || inicio >= recepcion;
+      },
+      {
+        path: ["remitente", "fechaInicio"],
+        message: "La fecha de inicio no puede ser anterior a la de recepción",
+        when: () => true,
+      },
+    )
+    .refine(
+      (d: FechasInforme) => {
+        const anterior =
+          fecha(d?.remitente?.fechaInicio) ||
+          fecha(d?.remitente?.fechaRecepcion);
+        const informe = fecha(d?.conclusiones?.fechaInforme);
+        return !anterior || !informe || informe >= anterior;
+      },
+      {
+        path: ["conclusiones", "fechaInforme"],
+        message:
+          "La fecha de informe no puede ser anterior a las de recepción e inicio",
+        when: () => true,
+      },
+    );
 
 export const clientSchema = z.object({
   name: z.string().trim().min(1, "La razón social es obligatoria"),
@@ -76,7 +128,7 @@ export const signUpSchema = z
 
 export type SignUpFormData = z.infer<typeof signUpSchema>;
 
-export const aguaReportSchema = z.object({
+const aguaReportBase = z.object({
   numero: z.object({
     laboratorio: z.number().int("Debe ser un número entero").min(1, "Debe ser un número positivo"),
     propio: z.number().int("Debe ser un número entero").min(1, "Debe ser un número positivo"),
@@ -84,8 +136,8 @@ export const aguaReportSchema = z.object({
   remitente: z.object({
     id: z.string().uuid(),
     direccion: z.string().optional(),
-    fechaRecepcion: z.string().min(1, "La fecha de recepción es requerida"),
-    fechaInicio: z.string().min(1, "La fecha de inicio es requerida"),
+    fechaRecepcion: fechaHastaHoy("La fecha de recepción es requerida"),
+    fechaInicio: fechaHastaHoy("La fecha de inicio es requerida"),
     detalle: z.string().min(1, "El detalle es requerido"),
   }),
   resultados: z.object({
@@ -98,9 +150,11 @@ export const aguaReportSchema = z.object({
   conclusiones: z.object({
     resultado: z.string().optional(),
     persona: z.string().optional(),
-    fechaInforme: z.string().min(1, "La fecha de informe es requerida"),
+    fechaInforme: fechaHastaHoy("La fecha de informe es requerida"),
   }),
 });
+
+export const aguaReportSchema = validarOrdenFechas(aguaReportBase);
 
 // Free-form analyses (name + single result), stored as a list inside the
 // `resultados` jsonb. Rows exist only once added, so they need a name and a result.
@@ -180,7 +234,7 @@ const otroRecuentoSchema = z
     validarRecuento(r, ctx);
   });
 
-export const alimentosReportSchema = z.object({
+const alimentosReportBase = z.object({
   numero: z.object({
     laboratorio: z.number().int("Debe ser un número entero").min(1, "Debe ser un número positivo"),
     propio: z.number().int("Debe ser un número entero").min(1, "Debe ser un número positivo"),
@@ -188,8 +242,8 @@ export const alimentosReportSchema = z.object({
   remitente: z.object({
     id: z.string().uuid(),
     direccion: z.string().optional(),
-    fechaRecepcion: z.string().min(1, "La fecha de recepción es requerida"),
-    fechaInicio: z.string().min(1, "La fecha de inicio es requerida"),
+    fechaRecepcion: fechaHastaHoy("La fecha de recepción es requerida"),
+    fechaInicio: fechaHastaHoy("La fecha de inicio es requerida"),
     detalle: z.string().min(1, "El detalle es requerido"),
     marcaComercial: z.string(),
     matriz: z.string(),
@@ -221,10 +275,12 @@ export const alimentosReportSchema = z.object({
     otrosRecuentos: z.array(otroRecuentoSchema),
   }),
   conclusiones: z.object({
-    fechaInforme: z.string().min(1, "La fecha de informe es requerida"),
+    fechaInforme: fechaHastaHoy("La fecha de informe es requerida"),
     observaciones: z.string(),
   }),
 });
+
+export const alimentosReportSchema = validarOrdenFechas(alimentosReportBase);
 
 // Nutrition results are optional percentages; an empty value means "not analyzed".
 // The whole `resultados` object is saved as jsonb, with the same shape as the form.
@@ -243,7 +299,7 @@ const otroSobreSustanciaSchema = z
     message: "Cargá al menos un resultado",
   });
 
-export const nutricionReportSchema = z.object({
+const nutricionReportBase = z.object({
   numero: z.object({
     laboratorio: z.number().int("Debe ser un número entero").min(1, "Debe ser un número positivo"),
     propio: z.number().int("Debe ser un número entero").min(1, "Debe ser un número positivo"),
@@ -254,7 +310,7 @@ export const nutricionReportSchema = z.object({
       .number({ error: "El número de orden es requerido" })
       .int("Debe ser un número entero")
       .min(1, "Debe ser un número positivo"),
-    fechaRecepcion: z.string().min(1, "La fecha de recepción es requerida"),
+    fechaRecepcion: fechaHastaHoy("La fecha de recepción es requerida"),
     tipo: z.string().min(1, "El tipo de muestra es requerido"),
     detalle: z.string().min(1, "El detalle es requerido"),
   }),
@@ -279,9 +335,11 @@ export const nutricionReportSchema = z.object({
     otros: z.array(otroAnalisisSchema(porcentaje)),
   }),
   conclusiones: z.object({
-    fechaInforme: z.string().min(1, "La fecha de informe es requerida"),
+    fechaInforme: fechaHastaHoy("La fecha de informe es requerida"),
   }),
 });
+
+export const nutricionReportSchema = validarOrdenFechas(nutricionReportBase);
 
 export type AguaReportFormData = z.infer<typeof aguaReportSchema>;
 export type AlimentosReportFormData = z.infer<typeof alimentosReportSchema>;

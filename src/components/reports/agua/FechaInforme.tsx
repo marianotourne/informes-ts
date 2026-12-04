@@ -16,19 +16,19 @@ export function FechaInforme() {
       <Controller
         control={control}
         name="conclusiones.fechaInforme"
-        render={({ field }) => (
+        render={({ field, fieldState }) => (
           <DatePicker
             value={field.value}
             onChange={field.onChange}
-            invalid={!!errors.conclusiones?.fechaInforme}
+            invalid={fieldState.invalid}
           />
         )}
       />
-      {/* {errors.conclusiones?.fechaInforme && (
+      {errors.conclusiones?.fechaInforme && (
         <p className="mt-1 text-sm text-red-600 dark:text-red-400">
           {errors.conclusiones.fechaInforme.message}
         </p>
-      )} */}
+      )}
     </div>
   );
 }

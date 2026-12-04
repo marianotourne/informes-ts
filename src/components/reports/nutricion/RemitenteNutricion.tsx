@@ -93,12 +93,20 @@ export function RemitenteNutricion() {
           <Controller
             control={control}
             name="remitente.fechaRecepcion"
+            rules={{ deps: ["conclusiones.fechaInforme"] }}
             render={({ field, fieldState }) => (
-              <DatePicker
-                value={field.value}
-                onChange={field.onChange}
-                invalid={fieldState.invalid}
-              />
+              <>
+                <DatePicker
+                  value={field.value}
+                  onChange={field.onChange}
+                  invalid={fieldState.invalid}
+                />
+                {fieldState.error && (
+                  <p className="mt-1 text-sm text-red-600 dark:text-red-400">
+                    {fieldState.error.message}
+                  </p>
+                )}
+              </>
             )}
           />
         </div>

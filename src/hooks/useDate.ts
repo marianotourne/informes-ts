@@ -18,3 +18,10 @@ export const formatDate = (date: string) => {
     year: "numeric",
   });
 };
+// Fecha de hoy como YYYY-MM-DD en hora local (no usar toISOString: es UTC)
+export const todayString = () => {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+};

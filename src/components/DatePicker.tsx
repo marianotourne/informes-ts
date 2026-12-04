@@ -8,7 +8,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { formatDate } from "@/hooks/useDate";
+import { formatDate, todayString } from "@/hooks/useDate";
 import { cn } from "@/lib/utils";
 
 type DatePickerProps = {
@@ -45,6 +45,8 @@ export function DatePicker({
 }: DatePickerProps) {
   const [open, setOpen] = useState(false);
   const selected = toDate(value);
+  // No se permiten fechas posteriores a hoy
+  const today = toDate(todayString())!;
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -88,6 +90,8 @@ export function DatePicker({
           captionLayout="dropdown"
           selected={selected}
           defaultMonth={selected}
+          endMonth={today}
+          disabled={{ after: today }}
           formatters={{
             formatMonthDropdown: (date) =>
               date.toLocaleString("es-ES", { month: "short" }),
