@@ -134,9 +134,11 @@ export type FullReport =
   | FullFoodReport
   | FullNutritionReport;
 
-// Resultado de la función SQL dashboard_stats(anio) (supabase/dashboard_stats.sql)
+// Resultado de la función SQL dashboard_stats(desde, hasta) (supabase/dashboard_stats.sql)
 export interface DashboardStats {
-  anio: number;
+  anio: number; // año de los gráficos por mes (el de "desde")
+  desde: string;
+  hasta: string;
   anios: number[];
   total: number;
   total_anterior_mismo_periodo: number;

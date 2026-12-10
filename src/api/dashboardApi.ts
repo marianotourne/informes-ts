@@ -8,12 +8,15 @@ export interface DashboardFiltros {
 }
 
 // Todo se agrega en Postgres (supabase/dashboard_stats.sql); llega un JSON chico
+// desde/hasta: YYYY-MM-DD, inclusive
 export async function fetchDashboardStats(
-  anio: number,
+  desde: string,
+  hasta: string,
   filtros: DashboardFiltros = {},
 ): Promise<DashboardStats> {
   const { data, error } = await supabase.rpc("dashboard_stats", {
-    p_anio: anio,
+    p_desde: desde,
+    p_hasta: hasta,
     p_tipo: filtros.tipo ?? null,
     p_client_id: filtros.clientId ?? null,
     p_user_id: filtros.userId ?? null,

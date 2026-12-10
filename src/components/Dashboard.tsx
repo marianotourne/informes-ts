@@ -43,7 +43,10 @@ import {
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "./ui/select";
@@ -85,6 +88,83 @@ const MESES = [
   "Dic",
 ];
 
+const MESES_LARGOS = [
+  "enero",
+  "febrero",
+  "marzo",
+  "abril",
+  "mayo",
+  "junio",
+  "julio",
+  "agosto",
+  "septiembre",
+  "octubre",
+  "noviembre",
+  "diciembre",
+];
+
+// Fecha local como YYYY-MM-DD (no usar toISOString: es UTC)
+function toYMD(d: Date) {
+  const mes = String(d.getMonth() + 1).padStart(2, "0");
+  const dia = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${mes}-${dia}`;
+}
+
+// Período del tablero: "semana", "mes", "mes-anterior", "anio" (el actual) o "anio-AAAA"
+const PERIODOS_FIJOS = [
+  { id: "semana", label: "Esta semana" },
+  { id: "mes", label: "Este mes" },
+  { id: "mes-anterior", label: "Mes anterior" },
+  { id: "anio", label: "Este año" },
+];
+
+interface Periodo {
+  desde: string;
+  hasta: string;
+  desdeDate: Date;
+  hastaDate: Date;
+  anual: boolean;
+  // Para completar frases: "Informes en 2026", "Top 10 esta semana"
+  enTexto: string;
+}
+
+function calcularPeriodo(id: string, hoy: Date): Periodo {
+  const y = hoy.getFullYear();
+  const m = hoy.getMonth();
+  let desde: Date;
+  let hasta: Date;
+  let anual = false;
+  let enTexto: string;
+
+  if (id === "semana") {
+    // De lunes a domingo
+    const offset = (hoy.getDay() + 6) % 7;
+    desde = new Date(y, m, hoy.getDate() - offset);
+    hasta = new Date(y, m, hoy.getDate() - offset + 6);
+    enTexto = "esta semana";
+  } else if (id === "mes" || id === "mes-anterior") {
+    const mes = id === "mes" ? m : m - 1; // new Date corrige mes -1 al año anterior
+    desde = new Date(y, mes, 1);
+    hasta = new Date(y, mes + 1, 0);
+    enTexto = `en ${MESES_LARGOS[desde.getMonth()]} ${desde.getFullYear()}`;
+  } else {
+    const anio = id.startsWith("anio-") ? Number(id.slice(5)) : y;
+    desde = new Date(anio, 0, 1);
+    hasta = new Date(anio, 11, 31);
+    anual = true;
+    enTexto = `en ${anio}`;
+  }
+
+  return {
+    desde: toYMD(desde),
+    hasta: toYMD(hasta),
+    desdeDate: desde,
+    hastaDate: hasta,
+    anual,
+    enTexto,
+  };
+}
+
 const porMesConfig = {
   agua: { label: "Agua", color: "var(--chart-agua)" },
   alimentos: { label: "Alimentos", color: "var(--chart-alimentos)" },
@@ -109,25 +189,28 @@ export interface Filtros {
 
 export function Dashboard() {
   const navigate = useNavigate();
-  const anioActual = new Date().getFullYear();
-  const [anio, setAnio] = useState(anioActual);
+  const hoy = new Date();
+  const anioActual = hoy.getFullYear();
+  const [periodoId, setPeriodoId] = useState("anio");
+  const periodo = calcularPeriodo(periodoId, hoy);
   const [filtros, setFiltros] = useState<Filtros>({});
 
   const statsQuery = useQuery<DashboardStats>({
     queryKey: [
       "dashboard",
-      anio,
+      periodo.desde,
+      periodo.hasta,
       filtros.tipo ?? null,
       filtros.clientId ?? null,
       filtros.userId ?? null,
     ],
     queryFn: () =>
-      fetchDashboardStats(anio, {
+      fetchDashboardStats(periodo.desde, periodo.hasta, {
         tipo: filtros.tipo,
         clientId: filtros.clientId,
         userId: filtros.userId,
       }),
-    // Al cambiar de año o de filtro se sigue mostrando lo anterior hasta que llegue lo nuevo
+    // Al cambiar de período o de filtro se sigue mostrando lo anterior hasta que llegue lo nuevo
     placeholderData: keepPreviousData,
     staleTime: 5 * 60 * 1000,
   });
@@ -136,11 +219,14 @@ export function Dashboard() {
   const hayFiltros = !!(filtros.tipo || filtros.clientId || filtros.userId);
   const tipoFiltrado = TIPOS.find((t) => t.id === filtros.tipo);
 
-  // Abre la lista de informes con los mismos filtros y el año elegido
+  // Años anteriores con informes, para elegirlos como período
+  const aniosAnteriores = (stats?.anios ?? []).filter((a) => a < anioActual);
+
+  // Abre la lista de informes con los mismos filtros y el período elegido
   const verInformes = () => {
     const params = new URLSearchParams({
-      desde: `${anio}-01-01`,
-      hasta: `${anio}-12-31`,
+      desde: periodo.desde,
+      hasta: periodo.hasta,
     });
     if (tipoFiltrado) params.set("tipo", tipoFiltrado.value);
     if (filtros.clienteNombre) params.set("cliente", filtros.clienteNombre);
@@ -155,23 +241,33 @@ export function Dashboard() {
     <div className="space-y-4 md:space-y-6">
       <div className="flex flex-wrap justify-between items-center gap-4">
         <h1 className="text-2xl md:text-4xl font-bold text-blue-600">Inicio</h1>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {statsQuery.isFetching && (
             <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
           )}
-          <Select
-            value={String(anio)}
-            onValueChange={(v) => setAnio(Number(v))}
-          >
-            <SelectTrigger className="w-28 bg-white" aria-label="Año">
+          <Select value={periodoId} onValueChange={setPeriodoId}>
+            <SelectTrigger className="w-36 bg-white" aria-label="Período">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {(stats?.anios ?? [anioActual]).map((a) => (
-                <SelectItem key={a} value={String(a)}>
-                  {a}
+              {PERIODOS_FIJOS.map((p) => (
+                <SelectItem key={p.id} value={p.id}>
+                  {p.label}
                 </SelectItem>
               ))}
+              {aniosAnteriores.length > 0 && (
+                <>
+                  <SelectSeparator />
+                  <SelectGroup>
+                    <SelectLabel>Años anteriores</SelectLabel>
+                    {aniosAnteriores.map((a) => (
+                      <SelectItem key={a} value={`anio-${a}`}>
+                        {a}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </>
+              )}
             </SelectContent>
           </Select>
           <Button variant="default" onClick={() => navigate("/reports")}>
@@ -270,7 +366,8 @@ export function Dashboard() {
       {stats && (
         <DashboardContent
           stats={stats}
-          anioActual={anioActual}
+          periodo={periodo}
+          hoy={hoy}
           filtros={filtros}
           setFiltros={setFiltros}
         />
@@ -281,12 +378,14 @@ export function Dashboard() {
 
 function DashboardContent({
   stats,
-  anioActual,
+  periodo,
+  hoy,
   filtros,
   setFiltros,
 }: {
   stats: DashboardStats;
-  anioActual: number;
+  periodo: Periodo;
+  hoy: Date;
   filtros: Filtros;
   setFiltros: React.Dispatch<React.SetStateAction<Filtros>>;
 }) {
@@ -296,7 +395,9 @@ function DashboardContent({
     setFiltros((f) => ({ ...f, tipo: f.tipo === id ? undefined : id }));
   };
   const toggleCliente = (clientId: string) => {
-    const cliente = stats.ranking_clientes.find((c) => c.client_id === clientId);
+    const cliente = stats.ranking_clientes.find(
+      (c) => c.client_id === clientId,
+    );
     setFiltros((f) =>
       f.clientId === clientId
         ? { ...f, clientId: undefined, clienteNombre: undefined }
@@ -318,10 +419,29 @@ function DashboardContent({
   const variacion =
     anterior > 0 ? ((stats.total - anterior) / anterior) * 100 : null;
 
-  // Promedio mensual sobre los meses transcurridos (todos si es un año pasado)
-  const mesesTranscurridos =
-    anio === anioActual ? new Date().getMonth() + 1 : 12;
-  const promedioMensual = stats.total / mesesTranscurridos;
+  // El período sigue en curso: la comparación es "a la misma fecha"
+  const enCurso = hoy <= periodo.hastaDate;
+  const comparadoCon = periodo.anual
+    ? String(anio - 1)
+    : `el mismo período de ${anio - 1}`;
+
+  // Promedio sobre lo transcurrido del período: mensual para un año, diario si no
+  const fin = enCurso ? hoy : periodo.hastaDate;
+  const promedio = periodo.anual
+    ? stats.total / (enCurso ? hoy.getMonth() + 1 : 12)
+    : stats.total /
+      Math.max(
+        1,
+        Math.round(
+          (new Date(
+            fin.getFullYear(),
+            fin.getMonth(),
+            fin.getDate(),
+          ).getTime() -
+            periodo.desdeDate.getTime()) /
+            86_400_000,
+        ) + 1,
+      );
 
   const porMes = stats.por_mes.map((m) => ({
     ...m,
@@ -342,12 +462,12 @@ function DashboardContent({
       {/* Indicadores */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
-          titulo={`Informes ${anio}`}
+          titulo={`Informes ${periodo.enTexto}`}
           valor={numero.format(stats.total)}
           icono={FileText}
         >
           {variacion === null ? (
-            `Sin datos de ${anio - 1} para comparar`
+            `Sin datos de ${comparadoCon} para comparar`
           ) : (
             <span className="inline-flex items-center gap-1">
               {variacion >= 0 ? (
@@ -356,24 +476,24 @@ function DashboardContent({
                 <ArrowDownRight className="w-4 h-4 text-destructive" />
               )}
               {variacion >= 0 ? "+" : ""}
-              {numero.format(variacion)}% vs. {anio - 1}
-              {anio === anioActual ? " a la misma fecha" : ""}
+              {numero.format(variacion)}% vs. {comparadoCon}
+              {enCurso ? " a la misma fecha" : ""}
             </span>
           )}
         </KpiCard>
         <KpiCard
-          titulo="Promedio mensual"
-          valor={numero.format(promedioMensual)}
+          titulo={periodo.anual ? "Promedio mensual" : "Promedio diario"}
+          valor={numero.format(promedio)}
           icono={FileText}
         >
-          informes por mes
+          {periodo.anual ? "informes por mes" : "informes por día"}
         </KpiCard>
         <KpiCard
           titulo="Clientes atendidos"
           valor={numero.format(stats.clientes_atendidos)}
           icono={Users}
         >
-          con al menos un informe en {anio}
+          con al menos un informe {periodo.enTexto}
         </KpiCard>
         <KpiCard
           titulo="Demora promedio"
@@ -434,110 +554,96 @@ function DashboardContent({
         </CardContent>
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Por tipo */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Análisis por tipo</CardTitle>
-            <CardDescription>Cantidad de informes en {anio}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <BarList
-              items={TIPOS.map((tipo) => ({
-                key: tipo.value,
-                label: tipo.label,
-                valor:
-                  stats.por_tipo.find((t) => t.report_type_id === tipo.id)
-                    ?.cantidad ?? 0,
-                color: tipo.color,
-              }))}
-              conPorcentaje
-              seleccionado={tipoSeleccionado}
-              onSelect={toggleTipo}
-            />
-          </CardContent>
-        </Card>
+        <Panel
+          titulo="Análisis por tipo"
+          descripcion={`Cantidad de informes ${periodo.enTexto}`}
+        >
+          <BarList
+            items={TIPOS.map((tipo) => ({
+              key: tipo.value,
+              label: tipo.label,
+              valor:
+                stats.por_tipo.find((t) => t.report_type_id === tipo.id)
+                  ?.cantidad ?? 0,
+              color: tipo.color,
+            }))}
+            conPorcentaje
+            seleccionado={tipoSeleccionado}
+            onSelect={toggleTipo}
+          />
+        </Panel>
 
         {/* Demora por tipo */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Demora por tipo</CardTitle>
-            <CardDescription>
-              Días promedio entre la recepción de la muestra y el informe
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <BarList
-              items={TIPOS.map((tipo) => {
-                const d = stats.demora.por_tipo.find(
-                  (t) => t.report_type_id === tipo.id,
-                );
-                return {
-                  key: tipo.value,
-                  label: tipo.label,
-                  valor: d?.promedio ?? 0,
-                  texto: d ? formatDias(d.promedio) : "—",
-                  detalle: d
-                    ? `${d.informes} ${d.informes === 1 ? "informe" : "informes"}`
-                    : undefined,
-                  color: tipo.color,
-                };
-              })}
-              seleccionado={tipoSeleccionado}
-              onSelect={toggleTipo}
-            />
-          </CardContent>
-        </Card>
+        <Panel
+          titulo="Demora por tipo"
+          descripcion="Días promedio entre la recepción de la muestra y el informe"
+        >
+          <BarList
+            items={TIPOS.map((tipo) => {
+              const d = stats.demora.por_tipo.find(
+                (t) => t.report_type_id === tipo.id,
+              );
+              return {
+                key: tipo.value,
+                label: tipo.label,
+                valor: d?.promedio ?? 0,
+                texto: d ? formatDias(d.promedio) : "—",
+                detalle: d
+                  ? `${d.informes} ${d.informes === 1 ? "informe" : "informes"}`
+                  : undefined,
+                color: tipo.color,
+              };
+            })}
+            seleccionado={tipoSeleccionado}
+            onSelect={toggleTipo}
+          />
+        </Panel>
 
         {/* Ranking de clientes */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Clientes con más análisis</CardTitle>
-            <CardDescription>Top 10 de {anio}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {stats.ranking_clientes.length === 0 ? (
-              <SinDatos />
-            ) : (
-              <BarList
-                items={stats.ranking_clientes.map((c) => ({
-                  key: c.client_id,
-                  label: `${c.puesto}. ${c.nombre}`,
-                  valor: c.cantidad,
-                  color: "var(--primary)",
-                }))}
-                seleccionado={filtros.clientId}
-                onSelect={toggleCliente}
-              />
-            )}
-          </CardContent>
-        </Card>
+        <Panel
+          titulo="Clientes con más análisis"
+          descripcion={`Top 10 ${periodo.enTexto}`}
+        >
+          {stats.ranking_clientes.length === 0 ? (
+            <SinDatos />
+          ) : (
+            <BarList
+              items={stats.ranking_clientes.map((c) => ({
+                key: c.client_id,
+                label: `${c.puesto}. ${c.nombre}`,
+                valor: c.cantidad,
+                color: "var(--primary)",
+              }))}
+              seleccionado={filtros.clientId}
+              onSelect={toggleCliente}
+            />
+          )}
+        </Panel>
 
         {/* Por usuario */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Informes por usuario</CardTitle>
-            <CardDescription>Quién cargó cada informe en {anio}</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {stats.por_usuario.length === 0 ? (
-              <SinDatos />
-            ) : (
-              <BarList
-                items={stats.por_usuario.map((u) => ({
-                  // Los informes sin usuario registrado no se pueden filtrar
-                  key: u.user_id ?? "sin-registrar",
-                  label: u.nombre,
-                  valor: u.cantidad,
-                  color: "var(--primary)",
-                  seleccionable: u.user_id !== null,
-                }))}
-                seleccionado={filtros.userId}
-                onSelect={toggleUsuario}
-              />
-            )}
-          </CardContent>
-        </Card>
+        <Panel
+          titulo="Informes por usuario"
+          descripcion={`Quién cargó cada informe ${periodo.enTexto}`}
+        >
+          {stats.por_usuario.length === 0 ? (
+            <SinDatos />
+          ) : (
+            <BarList
+              items={stats.por_usuario.map((u) => ({
+                // Los informes sin usuario registrado no se pueden filtrar
+                key: u.user_id ?? "sin-registrar",
+                label: u.nombre,
+                valor: u.cantidad,
+                color: "var(--primary)",
+                seleccionable: u.user_id !== null,
+              }))}
+              seleccionado={filtros.userId}
+              onSelect={toggleUsuario}
+            />
+          )}
+        </Panel>
       </div>
 
       {/* Comparación con el año anterior */}
@@ -592,6 +698,28 @@ function DashboardContent({
         </CardContent>
       </Card>
     </>
+  );
+}
+
+// Tarjeta de los paneles por tipo, cliente y usuario. min-w-0 deja que el texto largo
+// se corte en vez de ensanchar la columna de la grilla (desborda en mobile).
+function Panel({
+  titulo,
+  descripcion,
+  children,
+}: {
+  titulo: string;
+  descripcion: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Card className="min-w-0">
+      <CardHeader className="px-4 sm:px-6">
+        <CardTitle>{titulo}</CardTitle>
+        <CardDescription>{descripcion}</CardDescription>
+      </CardHeader>
+      <CardContent className="px-2 sm:px-4">{children}</CardContent>
+    </Card>
   );
 }
 
@@ -657,14 +785,17 @@ function BarList({
 
         const contenido = (
           <>
-            <div className="flex items-baseline justify-between gap-3 text-sm">
+            <div className="flex items-start justify-between gap-3 text-sm">
               <span
-                className={cn("truncate", activo && "font-semibold")}
+                className={cn(
+                  "min-w-0 flex-1 line-clamp-2 break-words",
+                  activo && "font-semibold",
+                )}
                 title={item.label}
               >
                 {item.label}
               </span>
-              <span className="shrink-0 tabular-nums">
+              <span className="shrink-0 whitespace-nowrap tabular-nums">
                 <span className="font-medium">
                   {item.texto ?? numero.format(item.valor)}
                 </span>
@@ -675,7 +806,8 @@ function BarList({
                   </span>
                 )}
                 {item.detalle && (
-                  <span className="text-muted-foreground">
+                  // En mobile va debajo de la barra para no apretar la etiqueta
+                  <span className="hidden sm:inline text-muted-foreground">
                     {" "}
                     · {item.detalle}
                   </span>
@@ -691,6 +823,11 @@ function BarList({
                 }}
               />
             </div>
+            {item.detalle && (
+              <p className="sm:hidden text-xs text-muted-foreground">
+                {item.detalle}
+              </p>
+            )}
           </>
         );
 
