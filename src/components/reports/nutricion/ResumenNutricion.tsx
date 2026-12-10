@@ -68,18 +68,19 @@ export function ResumenNutricion({
       <ResumenSeccion titulo="Muestra">
         <ResumenFilas
           filas={[
-            { key: "numero", label: "Número", valor: nutrition.numero_propio },
+            {
+              key: "numero",
+              label: "Número",
+              valor: [nutrition.numero_laboratorio, nutrition.numero_propio]
+                .filter((n) => n !== null && n !== undefined)
+                .join(" - "),
+            },
             { key: "solicitante", label: "Solicitante", valor: clientName },
             { key: "orden", label: "Orden", valor: nutrition.orden },
             {
               key: "recepcion",
               label: "Fecha de recepción",
               valor: fecha(nutrition.fecha_recepcion),
-            },
-            {
-              key: "muestra",
-              label: "Nº muestra",
-              valor: nutrition.numero_laboratorio,
             },
             {
               key: "tipo",
