@@ -25,15 +25,25 @@ async function rollbackReport(reportId: string) {
   }
 }
 
-// numero_propio has a UNIQUE constraint in report_water, report_food and report_animal_nutrition.
-// Postgres reports a violation with code 23505; show a clear message instead.
+// In report_water, report_food and report_animal_nutrition, numero_propio is
+// UNIQUE and numero_laboratorio is unique per calendar year of fecha_recepcion
+// (index *_numero_laboratorio_anio_key, see supabase/numero_laboratorio_unico_por_anio.sql).
+// Postgres reports a violation with code 23505 and names the index in the
+// message; show a clear message instead.
 function detailErrorMessage(
   prefix: string,
   error: { code?: string; message: string },
-  numeroPropio: number,
+  form: {
+    numero: { laboratorio: number; propio: number };
+    remitente: { fechaRecepcion: string };
+  },
 ) {
   if (error.code === "23505") {
-    return `Ya existe un informe con el número propio ${numeroPropio}`;
+    if (error.message.includes("numero_laboratorio")) {
+      const anio = form.remitente.fechaRecepcion.slice(0, 4);
+      return `Ya existe un informe con el número de laboratorio ${form.numero.laboratorio} en el año ${anio}`;
+    }
+    return `Ya existe un informe con el número propio ${form.numero.propio}`;
   }
   return prefix + error.message;
 }
@@ -93,7 +103,7 @@ export async function createAguaReport(form: AguaReportFormData) {
     console.error(error);
     await rollbackReport(report.id);
     throw new Error(
-      detailErrorMessage("Error insertando en report_water: ", error, form.numero.propio),
+      detailErrorMessage("Error insertando en report_water: ", error, form),
     );
   }
 
@@ -144,7 +154,7 @@ export async function updateAguaReport(
   if (waterError) {
     console.error(waterError);
     throw new Error(
-      detailErrorMessage("Error actualizando report_water: ", waterError, form.numero.propio),
+      detailErrorMessage("Error actualizando report_water: ", waterError, form),
     );
   }
 }
@@ -208,7 +218,7 @@ export async function createAlimentosReport(form: AlimentosReportFormData) {
     console.error(error);
     await rollbackReport(report.id);
     throw new Error(
-      detailErrorMessage("Error insertando en report_food: ", error, form.numero.propio),
+      detailErrorMessage("Error insertando en report_food: ", error, form),
     );
   }
 
@@ -241,7 +251,7 @@ export async function updateAlimentosReport(
   if (foodError) {
     console.error(foodError);
     throw new Error(
-      detailErrorMessage("Error actualizando report_food: ", foodError, form.numero.propio),
+      detailErrorMessage("Error actualizando report_food: ", foodError, form),
     );
   }
 }
@@ -308,7 +318,7 @@ export async function createNutricionReport(form: NutricionReportFormData) {
       detailErrorMessage(
         "Error insertando en report_animal_nutrition: ",
         error,
-        form.numero.propio,
+        form,
       ),
     );
   }
@@ -345,7 +355,7 @@ export async function updateNutricionReport(
       detailErrorMessage(
         "Error actualizando report_animal_nutrition: ",
         nutritionError,
-        form.numero.propio,
+        form,
       ),
     );
   }

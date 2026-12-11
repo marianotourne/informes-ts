@@ -9,7 +9,7 @@ create table if not exists public.report_animal_nutrition (
   report_id uuid primary key references public.reports (id) on delete cascade,
 
   -- Número
-  numero_laboratorio integer,
+  numero_laboratorio integer, -- único por año: ver numero_laboratorio_unico_por_anio.sql
   numero_propio integer unique,
 
   -- Solicitante
